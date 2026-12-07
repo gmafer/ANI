@@ -42,47 +42,7 @@ project/
 
 Run the workflow from the project root unless stated otherwise.
 
-## Requirements
 
-### MARBITS and SLURM
-
-The two computational stages are SLURM array jobs configured with:
-
-- SLURM account: `emm2`
-- Eight CPUs per task
-- MARBITS environment modules
-- Log files under `data/logs/`
-
-The scripts load the following modules:
-
-```bash
-module load blast
-module load python/3.8.5
-module load seqkit
-```
-
-### Command-line software
-
-The workflow requires:
-
-- Bash
-- SLURM
-- NCBI BLAST+ (`makeblastdb` and `blastn`)
-- SeqKit
-- Python 3
-- `pyfasta`, including its `pyfasta split` command
-- GNU `awk`—the table sorter uses `asort()`
-- Standard Unix tools including `find`, `grep`, `sed`, `paste`, and `coreutils`
-- R
-- The R package collection `tidyverse`
-
-The post-processing wrapper currently reminds the user to activate:
-
-```bash
-conda activate R-4.5.1
-```
-
-Any R environment containing `tidyverse` can be used.
 
 ## MARBITS-specific data locations
 
