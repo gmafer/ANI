@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env bash
 
 #SBATCH --account=emm2
 #SBATCH --job-name=ANI_150_250_500_1K
@@ -9,7 +9,7 @@
 #SBATCH --error=data/logs/ANIblast_150_250_500_1K_%A_%a.err
 #SBATCH --array=1-2%2
 
-set -eu
+set -euo pipefail
 
 module load blast
 module load python/3.8.5
@@ -19,12 +19,11 @@ CUT_SPECS="150:75 250:125 500:250 1K:500"
 
 mkdir -p data/logs
 
-TAX=$(ls lists/ | sed 's/_lists.txt//g' | awk "NR == ${SLURM_ARRAY_TASK_ID}")
-
-if [ -z "${TAX}" ] || [ ! -f "lists/${TAX}_lists.txt" ]; then
-    echo "ERROR: no taxon list found for array task ${SLURM_ARRAY_TASK_ID}" >&2
-    exit 1
-fi
+source scripts/ani_common.sh
+LIST_FILE=$(ani_array_list)
+TAX=$(basename "$LIST_FILE" _lists.txt)
+SAMPLE_LINES=$(ani_samples "$LIST_FILE")
+mapfile -t SAMPLES <<< "$SAMPLE_LINES"
 
 echo "Processing taxon: ${TAX}"
 echo "Query coverage threshold: ${COVERAGE}%"
@@ -41,14 +40,12 @@ for CUT_SPEC in ${CUT_SPECS}; do
 
     echo "  Cut: ${CUT_LABEL}mer; minimum alignment: ${MIN_ALIGNMENT} bp"
 
-    while IFS= read -r SAMPLE || [ -n "${SAMPLE}" ]; do
-        [ -n "${SAMPLE}" ] || continue
+    for SAMPLE in "${SAMPLES[@]}"; do
 
         RESULT_FILE="${AR}/ANI_results_${SAMPLE}"
         : > "${RESULT_FILE}"
 
-        while IFS= read -r QUERY_SAMPLE || [ -n "${QUERY_SAMPLE}" ]; do
-            [ -n "${QUERY_SAMPLE}" ] || continue
+        for QUERY_SAMPLE in "${SAMPLES[@]}"; do
 
             QUERY_FASTA="data/clean/temp_${TAX}/${QUERY_SAMPLE}_min1kb.split.${CUT_LABEL}mer.fasta"
             BLAST_OUTPUT="${OUT}/blast_f_sc_${QUERY_SAMPLE}_to_${SAMPLE}"
@@ -60,14 +57,15 @@ for CUT_SPEC in ${CUT_SPECS}; do
 
             blastn \
                 -query "${QUERY_FASTA}" \
-                -db "data/clean/blastdb/${SAMPLE}_blastdb" \
+                -db "data/clean/blastdb/${TAX}/${SAMPLE}_blastdb" \
                 -outfmt "6 qseqid length pident sseqid" \
                 -max_hsps 1 \
                 -qcov_hsp_perc "${COVERAGE}" \
                 -max_target_seqs 1 \
                 -evalue 0.00001 \
                 -num_threads "${SLURM_CPUS_PER_TASK:-8}" | \
-                awk -v min_alignment="${MIN_ALIGNMENT}" '$2 >= min_alignment' > "${BLAST_OUTPUT}"
+                awk -v min_alignment="${MIN_ALIGNMENT}" '$2 >= min_alignment' > "${BLAST_OUTPUT}.tmp"
+            mv -- "${BLAST_OUTPUT}.tmp" "${BLAST_OUTPUT}"
 
             ALIGNED_LENGTH=$(awk '{sum += $2} END {print sum + 0}' "${BLAST_OUTPUT}")
             ANI=$(awk '
@@ -85,6 +83,6 @@ for CUT_SPEC in ${CUT_SPECS}; do
                 "${BLAST_OUTPUT}" \
                 "${ALIGNED_LENGTH}" \
                 "${ANI}" >> "${RESULT_FILE}"
-        done < "lists/${TAX}_lists.txt"
-    done < "lists/${TAX}_lists.txt"
+        done
+    done
 done

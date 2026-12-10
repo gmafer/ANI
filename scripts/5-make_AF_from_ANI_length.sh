@@ -27,7 +27,7 @@ for CUT_LABEL in "${CUT_LABELS[@]}"; do
 
         echo "Computing ${CUT_LABEL}mer AF matrix for ${TAX}"
 
-        awk -v OFS="\t" '
+        awk -F '\t' -v OFS="\t" '
             NR == 1 {
                 for (column = 2; column <= NF; column++) {
                     header[column - 1] = $column
@@ -63,10 +63,10 @@ for CUT_LABEL in "${CUT_LABELS[@]}"; do
                         column_name = order[column]
                         aligned = value[row_name, column_name]
 
-                        if (row_name == column_name) {
-                            printf OFS "100"
-                        } else if (aligned == "NA" || denominator == "NA" || denominator == 0) {
+                        if (aligned == "" || denominator == "" || aligned == "NA" || denominator == "NA" || denominator + 0 <= 0) {
                             printf OFS "NA"
+                        } else if (row_name == column_name) {
+                            printf OFS "100"
                         } else {
                             printf OFS "%0.4f", (aligned + 0) / (denominator + 0) * 100
                         }

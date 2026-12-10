@@ -14,7 +14,7 @@ FINAL_BASE="/mnt/smart/scratch/emm2/02-PROCESSED_DATA/SAGs_curated/SAGs_FINAL_GE
 
 LIST_DIR="lists"
 
-mkdir -p "$LIST_DIR" || exit 1
+mkdir -p "$LIST_DIR" data/clean data/logs || exit 1
 
 # ============================================================
 # FUNCTION: UPDATE SLURM ARRAYS
@@ -187,7 +187,7 @@ custom_group() {
 
     for SAMPLE in "${SAMPLES[@]}"; do
 
-        if [[ ! "$SAMPLE" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]]; then
+        if [[ ! "$SAMPLE" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ || "$SAMPLE" == *"_to_"* ]]; then
             echo "[INVALID SAMPLE] $SAMPLE"
             return 0
         fi

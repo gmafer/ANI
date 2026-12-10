@@ -35,9 +35,12 @@ project/
 │   ├── 7-new_histograms_ANI_review.R
 │   ├── 8-collect_outputs.sh
 │   ├── ANI_results_parser.sh
-│   └── good_sorting_ANI_tables.sh
+│   ├── good_sorting_ANI_tables.sh
+│   └── ani_common.sh
 ├── lists/                       # Created by stage 0.1
-└── data/                        # Created while running the workflow
+└── data/                        # Created by stage 0.1
+    ├── clean/
+    └── logs/
 ```
 
 Run the workflow from the project root unless stated otherwise.
@@ -96,13 +99,20 @@ Use at least two different samples per comparison.
 
 Sample names may contain letters, numbers, underscores, dots, and hyphens. They must begin with a letter or number.
 
-Do not add comments or other files to `lists/`. Although some preparation code can ignore comment lines, the SLURM scripts treat every non-empty line as a sample identifier and select array groups using the complete output of `ls lists/`.
+Blank lines and full-line comments are ignored. IDs must be unique within a group and cannot contain the reserved separator `_to_`. Array jobs select only `*_lists.txt` files in deterministic order. Groups can contain any number of individuals >= 2. For N individuals, each mer produces N² BLAST comparisons including N self-comparisons, and N(N-1) directional non-self histogram panels. Runtime and figure width grow quadratically.
 
 ## Running the workflow
 
 ### 1. Build the comparison lists
 
-Run the interactive list builder:
+Clone the repository into a new project and run the interactive list builder. It automatically creates `lists/`, `data/clean/` and `data/logs/`, preserving existing contents.
+
+```bash
+git clone https://github.com/gmafer/ANI.git ANI_myproject
+cd ANI_myproject
+```
+
+Run:
 
 ```bash
 bash scripts/0.1-build_lists.sh
@@ -168,11 +178,7 @@ Once all groups are ready, this stage synchronizes the SLURM array ranges again.
 
 ### 3. Prepare the query fragments and BLAST databases
 
-Create the log directory before submitting the job. SLURM opens output files before executing the script itself.
-
-```bash
-mkdir -p data/logs
-```
+Stage 0.1 has already created `data/logs/`, which SLURM needs before opening job output files. No manual directory creation is necessary.
 
 Submit the first SLURM array:
 
@@ -185,7 +191,7 @@ sbatch scripts/1-ANI_DB_prep_150_250_500_1000.sh
 - Assigns one comparison group to each SLURM array task.
 - Removes scaffolds shorter than 1,000 bp using SeqKit.
 - Splits the retained sequences into 150, 250, 500, and 1,000 bp fragments using `pyfasta`.
-- Creates one nucleotide BLAST database per sample.
+- Creates one nucleotide BLAST database per sample within the group, preventing concurrent writes when groups share samples.
 
 Generated query files are stored under:
 
@@ -196,7 +202,7 @@ data/clean/temp_<group-name>/
 BLAST databases are stored under:
 
 ```text
-data/clean/blastdb/
+data/clean/blastdb/<group-name>/
 ```
 
 The script expects `pyfasta` to generate names such as:
@@ -293,7 +299,7 @@ For every group, it calls:
 - [`ANI_results_parser.sh`](scripts/ANI_results_parser.sh), which converts the per-target summaries into ANI percentage and aligned-length matrices.
 - [`good_sorting_ANI_tables.sh`](scripts/good_sorting_ANI_tables.sh), which alphabetically sorts both matrix dimensions.
 
-Missing result files are represented by `NA` values.
+Missing result files or individual comparison lines are represented by `NA` values. Query and target are matched by exact file names rather than line position.
 
 Outputs are written to:
 
@@ -323,7 +329,7 @@ For a query sample and target sample:
 AF (%) = aligned length against target / self-aligned diagonal length × 100
 ```
 
-Self-comparisons are set to `100`. Missing values and zero denominators produce `NA`.
+Self-comparisons are set to `100` only when the self-aligned length is positive. Missing values and zero denominators produce `NA`. Rows are queries; columns are targets.
 
 Per-group AF matrices are saved alongside the sorted ANI matrices. Combined AF tables are written to:
 
@@ -354,20 +360,19 @@ Copies are placed in the project root. Additional copies remain under the corres
 
 [`7-new_histograms_ANI_review.R`](scripts/7-new_histograms_ANI_review.R) reads the raw pairwise BLAST files and generates faceted similarity histograms.
 
-Self-comparisons are excluded from the plotted data. The plots cover the 70–100% identity interval and are written to:
+Self-comparisons are excluded using exact sample IDs. One JPG per comparison group contains four rows (150, 250, 500, and 1K mer), with one column per directional non-self comparison, consistent across rows. The x-axis covers 70–100% identity; the y-axis is shared within each mer row and can differ across rows. Missing files and no-hit comparisons retain their own labeled panels. Very large groups produce wide images, with raster DPI reduced to limit image dimensions.
 
 ```text
-blast_distributions_jpg_<project>/
-├── 150mer/
-├── 250mer/
-├── 500mer/
-└── 1Kmer/
+blast_distributions_combined_jpg_<project>/
+├── <group-1>.jpg
+└── <group-2>.jpg
 ```
 
 The script also creates:
 
 ```text
 histogram_data_<project>.tsv
+histogram_comparison_status_<project>.tsv
 ```
 
 This table reports the number and estimated megabases of hits in the following identity intervals:
@@ -377,7 +382,7 @@ This table reports the number and estimated megabases of hits in the following i
 - `(97, 98]`
 - `(96, 97]`
 
-The combined `Size 100-97` column gives the total megabases represented by these four intervals.
+The combined `Size 100-97` column gives the nominal fragment megabases represented by these four intervals (not unique aligned genome coverage). The group-level table pools directional non-self hits; incomplete groups have NA summary values. The status table records every expected directional comparison, distinguishing missing/malformed files from valid zero-hit results.
 
 ### Stage 8: collect the final outputs
 
@@ -396,7 +401,8 @@ outputs_ANI_<project>/
 ├── ALL_50_<project>_500mer_ANI_AF_combined.tsv
 ├── ALL_50_<project>_1Kmer_ANI_AF_combined.tsv
 ├── histogram_data_<project>.tsv
-└── blast_distributions_jpg_<project>/
+├── histogram_comparison_status_<project>.tsv
+└── blast_distributions_combined_jpg_<project>/
 ```
 
 ## Script reference
@@ -416,6 +422,10 @@ outputs_ANI_<project>/
 | [`6-full_report.sh`](scripts/6-full_report.sh) | Combines ANI percentage, aligned length, and AF matrices into complete reports. |
 | [`7-new_histograms_ANI_review.R`](scripts/7-new_histograms_ANI_review.R) | Generates pairwise identity histograms and the histogram summary table. |
 | [`8-collect_outputs.sh`](scripts/8-collect_outputs.sh) | Collects the final reports and plots into a single output directory. |
+
+## Updating an existing run
+
+To regenerate only plots from existing BLAST results, run `Rscript scripts/7-new_histograms_ANI_review.R PROJECT` followed by `bash scripts/8-collect_outputs.sh PROJECT`. Stage 8 moves any previous collected per-mer directory into a uniquely named `legacy_histograms_PROJECT.*` backup in the project root. To rerun BLAST with the group-specific database layout, rerun stage 1 before stage 2. Existing raw BLAST and summary formats remain compatible.
 
 ## Important behavior when rerunning
 

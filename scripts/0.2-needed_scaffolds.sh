@@ -360,7 +360,8 @@ for LIST in "${LIST_FILES[@]}"; do
             }
 
             NF && $1 !~ /^#/ {
-                print $1
+                gsub(/^[[:space:]]+|[[:space:]]+$/, "", $0)
+                print $0
             }
         ' "$LIST"
 
@@ -390,7 +391,7 @@ for LIST in "${LIST_FILES[@]}"; do
         echo
         echo "$SAMPLE"
 
-        if [[ ! "$SAMPLE" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]]; then
+        if [[ ! "$SAMPLE" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ || "$SAMPLE" == *"_to_"* ]]; then
 
             echo "  [INVALID SAMPLE ID]"
             ((MISSING++))

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 
 set -euo pipefail
+export LC_ALL=C
+source scripts/ani_common.sh
 
 COVERAGE="${1:?Usage: $0 COVERAGE INPUT_DIR OUTPUT_DIR}"
 IN_DIR="${2:?Usage: $0 COVERAGE INPUT_DIR OUTPUT_DIR}"
@@ -28,7 +30,9 @@ sort_table() {
             return 1
         fi
 
-        awk -v header_label="$header_label" '
+        local ordered
+        ordered=$(ani_samples "$LIST_FILE" | sort)
+        awk -F '\t' -v ordered="$ordered" -v header_label="$header_label" '
             NR == 1 {
                 for (column = 2; column <= NF; column++) {
                     header[column - 1] = $column
@@ -42,7 +46,7 @@ sort_table() {
                 }
             }
             END {
-                count = asort(order)
+                count = split(ordered, order, "\n")
 
                 printf "%s", header_label
                 for (row = 1; row <= count; row++) {
@@ -53,7 +57,7 @@ sort_table() {
                 for (row = 1; row <= count; row++) {
                     printf "%s", order[row]
                     for (column = 1; column <= count; column++) {
-                        printf "\t%s", matrix[order[row], order[column]]
+                        printf "\t%s", (matrix[order[row], order[column]] == "" ? "NA" : matrix[order[row], order[column]])
                     }
                     printf "\n"
                 }

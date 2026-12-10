@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env bash
 
 #SBATCH --account=emm2
 #SBATCH --job-name=ANI_DB_150_250_500_1000
@@ -9,19 +9,18 @@
 #SBATCH --error=data/logs/ANI_DB_prep_150_250_500_1000_%A_%a.err
 #SBATCH --array=1-2%2
 
-set -eu
+set -euo pipefail
 
 DATA_PATH=data/clean/blastdb
 CUT_SIZES="150 250 500 1000"
 
 mkdir -p "${DATA_PATH}" data/logs
 
-TAX=$(ls lists/ | sed 's/_lists.txt//g' | awk "NR == ${SLURM_ARRAY_TASK_ID}")
-
-if [ -z "${TAX}" ] || [ ! -f "lists/${TAX}_lists.txt" ]; then
-    echo "ERROR: no taxon list found for array task ${SLURM_ARRAY_TASK_ID}" >&2
-    exit 1
-fi
+source scripts/ani_common.sh
+LIST_FILE=$(ani_array_list)
+TAX=$(basename "$LIST_FILE" _lists.txt)
+SAMPLE_LINES=$(ani_samples "$LIST_FILE")
+mapfile -t SAMPLES <<< "$SAMPLE_LINES"
 
 module load blast
 module load python/3.8.5
@@ -30,24 +29,26 @@ module load seqkit
 echo "Processing: ${TAX}"
 echo "Query fragment sizes: ${CUT_SIZES} bp"
 
+DATA_PATH="${DATA_PATH}/${TAX}"
+mkdir -p "$DATA_PATH"
+
 TEMP_PATH="data/clean/temp_${TAX}"
 rm -rf "${TEMP_PATH}"
 mkdir -p "${TEMP_PATH}"
 
-while IFS= read -r SAMPLE || [ -n "${SAMPLE}" ]; do
-    [ -n "${SAMPLE}" ] || continue
+for SAMPLE in "${SAMPLES[@]}"; do
 
     echo "  Sample: ${SAMPLE}"
 
-    set -- data/clean/scaffolds_needed/"${TAX}_scaffolds"/"${SAMPLE}"*.fasta
-    if [ "$#" -ne 1 ] || [ ! -f "$1" ]; then
-        echo "ERROR: expected exactly one FASTA file for ${SAMPLE}, found $#" >&2
+    SCAFF="data/clean/scaffolds_needed/${TAX}_scaffolds/${SAMPLE}_filter3_scaffolds.fasta"
+    if [[ ! -s "$SCAFF" ]]; then
+        echo "ERROR: missing exact FASTA: $SCAFF" >&2
         exit 1
     fi
-    SCAFF=$1
 
     FILTERED_FASTA="${TEMP_PATH}/${SAMPLE}_min1kb.fasta"
     seqkit seq -m 1000 "${SCAFF}" > "${FILTERED_FASTA}"
+    [[ -s "$FILTERED_FASTA" ]] || { echo "ERROR: no scaffolds >=1000 bp: $SCAFF" >&2; exit 1; }
 
     for CUT_SIZE in ${CUT_SIZES}; do
         case "${CUT_SIZE}" in
@@ -71,5 +72,5 @@ while IFS= read -r SAMPLE || [ -n "${SAMPLE}" ]; do
         -in "${SCAFF}" \
         -dbtype nucl \
         -out "${DATA_PATH}/${SAMPLE}_blastdb"
-done < "lists/${TAX}_lists.txt"
+done
 
