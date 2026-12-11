@@ -139,6 +139,8 @@ bash scripts/0.1-build_lists.sh --sync-arrays
 
 Use this option to compare personal genomes or assemblies outside the curated SAGs environment. Each folder represents one comparison group and must contain at least two nucleotide FASTAs (one assembly per file).
 
+**Before running option 3, put all personal genomes you want to compare in a single folder.** Include only the genomes you want to compare: all supported FASTA files directly inside that folder will be imported, but subdirectories will not be searched.
+
 For example:
 
 ```text

@@ -250,8 +250,10 @@ external_group() {
     local -A SEEN=()
 
     echo
+    echo "Please put all personal genomes you want to compare in a single folder."
     echo "Each folder represents one comparison group."
     echo "All nucleotide FASTAs directly inside the folder will be included."
+    echo "Only include the genomes you want to compare (at least two FASTA files)."
     read -r -p "Full path to the genome folder: " FOLDER || return 0
     [[ -n "$FOLDER" ]] || { echo "No folder provided."; return 0; }
 
@@ -383,6 +385,7 @@ while true; do
     echo "  2) Custom grouping of curated SAGs"
     echo "     From: ${CURATED}/"
     echo "  3) External genomes (import all FASTAs from a folder)"
+    echo "     Put all genomes you want to compare in a single folder."
     echo "     Provide your own genome directory; curated SAGs are not required."
     echo "  4) Finish and update SLURM arrays"
     echo
