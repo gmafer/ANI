@@ -13,7 +13,7 @@ The workflow:
 7. Derives directional Alignment Fraction (AF) matrices.
 8. Produces combined reports, similarity histograms, and summary tables.
 
-The scripts are designed for the MARBITS SLURM cluster and include MARBITS-specific paths, modules, and account settings.
+The scripts are designed for the MARBITS SLURM cluster and include MARBITS-specific paths, modules, and account settings. Curated SAGs are the default input source for options 1 and 2, but option 3 also supports independent nucleotide genome FASTAs from any readable directory on the cluster. External-only projects do not require access to the curated SAGs tree.
 
 ## Repository layout
 
@@ -77,7 +77,7 @@ For translated David SAG identifiers, it optionally uses:
 $HOME/david_translation_SAGs_2018.txt
 ```
 
-These paths must be edited in the preparation scripts if the workflow is used outside the current MARBITS data organization.
+These paths are used only for curated SAGs (options 1 and 2). For external genomes, use option 3 instead; no curated-path edits are needed. Running outside MARBITS may still require adapting SLURM settings and software modules.
 
 ## Comparison-list format
 
@@ -118,10 +118,12 @@ Run:
 bash scripts/0.1-build_lists.sh
 ```
 
-[`0.1-build_lists.sh`](scripts/0.1-build_lists.sh) offers two ways to define comparisons:
+[`0.1-build_lists.sh`](scripts/0.1-build_lists.sh) offers three ways to define comparisons:
 
 - Import an existing CoSAG by entering its numeric ICM identifier.
-- Create a custom group by entering a name and a list of sample identifiers.
+- Create a custom group of curated SAGs by entering a name and a list of sample identifiers.
+- Import external genomes by entering the full path of a folder containing nucleotide FASTA files.
+- Finish (option 4) to update SLURM array sizes.
 
 For an existing CoSAG, the script searches `SAGs_FINAL_GENOMES` and imports the corresponding `*_made_with_*.txt` file.
 
@@ -132,6 +134,34 @@ The array ranges can also be updated without opening the interactive menu:
 ```bash
 bash scripts/0.1-build_lists.sh --sync-arrays
 ```
+
+#### Option 3: external genomes from a folder
+
+Use this option to compare personal genomes or assemblies outside the curated SAGs environment. Each folder represents one comparison group and must contain at least two nucleotide FASTAs (one assembly per file).
+
+For example:
+
+```text
+/home/gmarimon/personal_genomes/
+├── genome_A.fasta
+├── genome_B.fna
+└── genome_C.fa.gz
+```
+
+Select option 3, enter the folder path, then choose a comparison name (the folder basename is suggested). The script finds all supported files directly inside the folder (not recursively), derives sample IDs by stripping the FASTA and optional gzip extensions, validates their records and IUPAC nucleotide symbols, prints the detected files and comparison counts, and requests confirmation before importing.
+
+Accepted extensions, case-insensitively: `.fasta`, `.fa`, `.fna`, and their `.gz` variants. Unrelated extensions (including `.faa`) are ignored. Use nucleotide assemblies, not protein sequences; alphabet validation cannot establish biological provenance. Invalid or duplicate sample IDs, duplicate source files, malformed FASTAs and groups with fewer than two genomes are rejected. File names must yield valid sample IDs. Absolute paths, project-relative paths and paths beginning with `~/` are accepted; spaces in the folder path are supported.
+
+The two generated files are:
+
+```text
+lists/personal_genomes_lists.txt
+lists/personal_genomes_sources.tsv
+```
+
+The list contains one sample ID per line, as for curated groups. The headerless TSV contains exactly one sample ID and absolute source path per line, separated by a tab. Only `*_lists.txt` files count toward SLURM arrays; manifests do not count as additional groups.
+
+Repeat option 3 for additional folders. Curated and external groups can coexist in a project. A folder import represents one external-only group; it does not automatically mix curated IDs with external genomes within a group.
 
 ### 2. Locate and stage the scaffold FASTAs
 
@@ -147,6 +177,8 @@ bash scripts/0.2-needed_scaffolds.sh
 2. `*_filter3_scaffolds.fasta`
 3. `*_filter3_scaffolds_hdr.fasta`
 
+For an external group, stage 0.2 instead reads its `<group-name>_sources.tsv` manifest, verifies that every listed sample has exactly one source, validates the FASTAs again and copies or decompresses them. It does not search the curated SAGs tree for external IDs. The source files remain untouched.
+
 The selected FASTAs are copied to:
 
 ```text
@@ -159,6 +191,8 @@ Each staged file is given a normalized name:
 <sample>_filter3_scaffolds.fasta
 ```
 
+For external assemblies, the `_filter3_scaffolds.fasta` suffix is for compatibility only: no filter3 decontamination is performed by this workflow. The usual minimum query scaffold length (1,000 bp), fragment sizes, BLAST settings, ANI and AF calculations still apply. The target database is built from the full staged assembly.
+
 A group is skipped if:
 
 - A sample cannot be found.
@@ -167,7 +201,7 @@ A group is skipped if:
 - The list contains duplicate or invalid sample identifiers.
 - Unexpected FASTA files already exist in the destination directory.
 
-Additional scaffold directories can be supplied as a colon-separated environment variable:
+For curated groups, additional scaffold directories can be supplied as a colon-separated environment variable:
 
 ```bash
 ANI_EXTRA_SCAFFOLDS=/path/to/first:/path/to/second \
@@ -409,8 +443,8 @@ outputs_ANI_<project>/
 
 | Script | Purpose |
 |---|---|
-| [`0.1-build_lists.sh`](scripts/0.1-build_lists.sh) | Interactively creates comparison lists and synchronizes the SLURM array ranges. |
-| [`0.2-needed_scaffolds.sh`](scripts/0.2-needed_scaffolds.sh) | Locates, validates, and stages the required filter3 scaffold FASTAs. |
+| [`0.1-build_lists.sh`](scripts/0.1-build_lists.sh) | Creates curated or external comparison lists and source manifests; synchronizes SLURM arrays. |
+| [`0.2-needed_scaffolds.sh`](scripts/0.2-needed_scaffolds.sh) | Resolves curated FASTAs or validates and stages external genome FASTAs. |
 | [`1-ANI_DB_prep_150_250_500_1000.sh`](scripts/1-ANI_DB_prep_150_250_500_1000.sh) | SLURM array that filters scaffolds, creates query fragments, and builds BLAST databases. |
 | [`2-reduced_ANI_blast_fast_launcher.sh`](scripts/2-reduced_ANI_blast_fast_launcher.sh) | SLURM array that performs all-versus-all BLAST comparisons and calculates ANI summaries. |
 | [`3.0-run_3_4_5_6_7_8.sh`](scripts/3.0-run_3_4_5_6_7_8.sh) | Interactive wrapper that runs all post-processing stages. |
@@ -422,6 +456,7 @@ outputs_ANI_<project>/
 | [`6-full_report.sh`](scripts/6-full_report.sh) | Combines ANI percentage, aligned length, and AF matrices into complete reports. |
 | [`7-new_histograms_ANI_review.R`](scripts/7-new_histograms_ANI_review.R) | Generates pairwise identity histograms and the histogram summary table. |
 | [`8-collect_outputs.sh`](scripts/8-collect_outputs.sh) | Collects the final reports and plots into a single output directory. |
+| [`ani_common.sh`](scripts/ani_common.sh) | Shared list, manifest, FASTA validation and array-selection helpers. |
 
 ## Updating an existing run
 

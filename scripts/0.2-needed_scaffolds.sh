@@ -9,6 +9,7 @@ shopt -s nullglob
 # ============================================================
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
+source scripts/ani_common.sh || exit 1
 
 CURATED="/mnt/cold02/bio/massanalab2/02-PROCESSED_DATA/SAGs_curated"
 
@@ -327,7 +328,7 @@ FAILED_NAMES=()
 
 echo
 echo "============================================================"
-echo "PREPARING FILTER3 SCAFFOLDS"
+echo "PREPARING CURATED AND EXTERNAL GENOME SCAFFOLDS"
 echo "============================================================"
 echo
 echo "Comparisons found: $TOTAL_GROUPS"
@@ -350,22 +351,331 @@ for LIST in "${LIST_FILES[@]}"; do
     echo "List: $LIST"
     echo "Output: $OUT_DIR"
 
-    # Read sample IDs
+    # Validate authoritative sample IDs and, if present, the external manifest.
+    if ! SAMPLE_LINES=$(ani_samples "$LIST"); then
+        echo "[INVALID COMPARISON LIST] $LIST"
+        FAILED_NAMES+=("$NAME")
+        ((FAILED_GROUPS++))
+        continue
+    fi
+    mapfile -t SAMPLES <<< "$SAMPLE_LINES"
+    MANIFEST="$LIST_DIR/${NAME}_sources.tsv"
+    EXTERNAL=0
+    declare -A EXTERNAL_PATHS=()
+    if [[ -e "$MANIFEST" || -L "$MANIFEST" ]]; then
+        EXTERNAL=1
+        if [[ ! -f "$MANIFEST" || ! -r "$MANIFEST" ]] ||
+           ! ani_validate_manifest <(printf '%s\n' "${SAMPLES[@]}") "$MANIFEST"; then
+            echo "[INVALID EXTERNAL SOURCE MANIFEST] $MANIFEST"
+            FAILED_NAMES+=("$NAME")
+            ((FAILED_GROUPS++))
+            continue
+        fi
+        while IFS=    SOURCES=()
+    DEST_NAMES=()
 
-    mapfile -t SAMPLES < <(
+    declare -A SEEN=()
+    declare -A USED_PATHS=()
+    declare -A EXPECTED=()
 
-        awk '
-            {
-                sub(/\r$/, "", $0)
-            }
+    MISSING=0
 
-            NF && $1 !~ /^#/ {
-                gsub(/^[[:space:]]+|[[:space:]]+$/, "", $0)
-                print $0
-            }
-        ' "$LIST"
+    echo
+    echo "Number of samples: ${#SAMPLES[@]}"
+    echo
+    echo "SEARCHING FOR SCAFFOLDS:"
+    echo "------------------------------------------------------------"
 
-    )
+    # ========================================================
+    # RESOLVE ALL SAMPLES BEFORE COPYING
+    # ========================================================
+
+    for SAMPLE in "${SAMPLES[@]}"; do
+
+        echo
+        echo "$SAMPLE"
+
+        if [[ ! "$SAMPLE" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ || "$SAMPLE" == *"_to_"* ]]; then
+
+            echo "  [INVALID SAMPLE ID]"
+            ((MISSING++))
+            continue
+
+        fi
+
+        if [[ ${SEEN[$SAMPLE]+x} ]]; then
+
+            echo "  [DUPLICATED SAMPLE]"
+            ((MISSING++))
+            continue
+
+        fi
+
+        SEEN[$SAMPLE]=1
+
+        if (( EXTERNAL )); then
+            MATCHES=()
+            SRC="${EXTERNAL_PATHS[$SAMPLE]}"
+            if ! ani_validate_fasta "$SRC"; then
+                echo "  [EXTERNAL FASTA INVALID OR UNREADABLE] $SRC"
+                ((MISSING++))
+                continue
+            fi
+            add_match "$SRC"
+        else
+            resolve_sample "$SAMPLE"
+        fi
+
+        if (( ${#MATCHES[@]} == 0 )); then
+
+            echo "  [FILTER3 SCAFFOLDS NOT FOUND]"
+            ((MISSING++))
+            continue
+
+        elif (( ${#MATCHES[@]} > 1 )); then
+
+            echo "  [AMBIGUOUS - MULTIPLE FASTAS FOUND]"
+
+            printf '  %s\n' "${MATCHES[@]}"
+
+            ((MISSING++))
+            continue
+
+        fi
+
+        SRC="${MATCHES[0]}"
+
+        echo "  $SRC"
+
+        # Prevent comparing the same source FASTA against itself
+
+        DUPLICATE_SOURCE=0
+        for PREVIOUS in "${SOURCES[@]}"; do
+            if [[ "$SRC" -ef "$PREVIOUS" ]]; then
+                DUPLICATE_SOURCE=1
+                break
+            fi
+        done
+        if (( DUPLICATE_SOURCE )) || [[ ${USED_PATHS[$SRC]+x} ]]; then
+
+            echo "  [SOURCE FASTA ALREADY USED IN THIS COMPARISON]"
+            ((MISSING++))
+            continue
+
+        fi
+
+        USED_PATHS[$SRC]=1
+
+        DEST_NAME="${SAMPLE}_filter3_scaffolds.fasta"
+
+        SOURCES+=("$SRC")
+        DEST_NAMES+=("$DEST_NAME")
+
+        EXPECTED[$DEST_NAME]=1
+
+    done
+
+    # ========================================================
+    # CHECK COMPARISON COMPLETENESS
+    # ========================================================
+
+    if (( MISSING > 0 || ${#SOURCES[@]} < 2 )); then
+
+        echo
+        echo "[COMPARISON INCOMPLETE - SKIPPED]"
+        echo "  FASTAs found: ${#SOURCES[@]}"
+        echo "  Problematic samples: $MISSING"
+        echo "  Existing output, if any, has not been changed."
+
+        FAILED_NAMES+=("$NAME")
+        ((FAILED_GROUPS++))
+
+        continue
+
+    fi
+
+    # ========================================================
+    # CHECK FOR OLD / UNEXPECTED FASTAS
+    # ========================================================
+
+    STALE=0
+
+    for FILE in "$OUT_DIR"/*.fasta \
+                "$OUT_DIR"/*.fa \
+                "$OUT_DIR"/*.fna; do
+
+        [[ -f "$FILE" ]] || continue
+
+        FILE_NAME=$(basename "$FILE")
+
+        if [[ ! ${EXPECTED[$FILE_NAME]+x} ]]; then
+
+            echo
+            echo "  [UNEXPECTED EXISTING FASTA]"
+            echo "  $FILE"
+
+            STALE=1
+
+        fi
+
+    done
+
+    if (( STALE > 0 )); then
+
+        echo
+        echo "[COMPARISON SKIPPED]"
+        echo "Review the unexpected FASTAs before rerunning."
+
+        FAILED_NAMES+=("$NAME")
+        ((FAILED_GROUPS++))
+
+        continue
+
+    fi
+
+    # ========================================================
+    # COPY FILTER3 SCAFFOLDS
+    # ========================================================
+
+    if ! mkdir -p "$OUT_DIR"; then
+
+        echo "[CANNOT CREATE OUTPUT DIRECTORY]"
+
+        FAILED_NAMES+=("$NAME")
+        ((FAILED_GROUPS++))
+
+        continue
+
+    fi
+
+    echo
+    echo "COPYING SCAFFOLDS:"
+    echo "------------------------------------------------------------"
+
+    COPY_ERRORS=0
+
+    for I in "${!SOURCES[@]}"; do
+
+        SRC="${SOURCES[$I]}"
+        DEST="$OUT_DIR/${DEST_NAMES[$I]}"
+
+        if [[ "$SRC" -ef "$DEST" ]]; then
+
+            echo "  [ALREADY IN PLACE] ${DEST_NAMES[$I]}"
+
+        elif (( EXTERNAL )); then
+            # Stream gzip/plain input into a temporary file before publishing.
+            # Do not overwrite an existing destination if reading fails.
+            TMP=$(mktemp "$OUT_DIR/.staging.XXXXXX")
+            if [[ -n "$TMP" ]] &&
+               ani_fasta_stream "$SRC" > "$TMP" &&
+               ani_validate_fasta "$TMP" &&
+               mv -f -- "$TMP" "$DEST"; then
+                echo "  [COPIED EXTERNAL] ${DEST_NAMES[$I]}"
+                ((TOTAL_COPIED++))
+            else
+                [[ -z "$TMP" ]] || rm -f -- "$TMP"
+                echo "  [COPY FAILED] ${DEST_NAMES[$I]}"
+                ((COPY_ERRORS++))
+            fi
+
+        elif cp -- "$SRC" "$DEST"; then
+
+            echo "  [COPIED] ${DEST_NAMES[$I]}"
+
+            ((TOTAL_COPIED++))
+
+        else
+
+            echo "  [COPY FAILED] ${DEST_NAMES[$I]}"
+
+            ((COPY_ERRORS++))
+
+        fi
+
+    done
+
+    if (( COPY_ERRORS == 0 )); then
+
+        echo
+        echo "[COMPARISON READY]"
+
+        ((SUCCESS_GROUPS++))
+
+    else
+
+        echo
+        echo "[COMPARISON FAILED]"
+
+        FAILED_NAMES+=("$NAME")
+        ((FAILED_GROUPS++))
+
+    fi
+
+done
+
+# ============================================================
+# FINAL REPORT
+# ============================================================
+
+echo
+echo "============================================================"
+echo "FINAL REPORT"
+echo "============================================================"
+echo
+
+printf "%-30s %s\n" "Total comparisons:" "$TOTAL_GROUPS"
+printf "%-30s %s\n" "Successful comparisons:" "$SUCCESS_GROUPS"
+printf "%-30s %s\n" "Failed comparisons:" "$FAILED_GROUPS"
+printf "%-30s %s\n" "Total FASTAs copied:" "$TOTAL_COPIED"
+
+echo
+echo "Output directory:"
+echo "  $OUT_BASE"
+
+# ============================================================
+# REPORT FAILED COMPARISONS
+# ============================================================
+
+if (( FAILED_GROUPS > 0 )); then
+
+    echo
+    echo "FAILED COMPARISONS:"
+    echo "------------------------------------------------------------"
+
+    printf '  %s\n' "${FAILED_NAMES[@]}"
+
+    echo
+    echo "WARNING: Not all comparisons are ready."
+    echo "Resolve the missing samples before submitting ANI jobs."
+
+    exit 1
+
+fi
+
+# ============================================================
+# UPDATE ARRAYS AGAIN
+# ============================================================
+
+if [[ -f scripts/0.1-build_lists.sh ]]; then
+
+    bash scripts/0.1-build_lists.sh --sync-arrays || exit 1
+
+fi
+
+echo
+echo "============================================================"
+echo "ALL COMPARISONS READY FOR ANI"
+echo "============================================================"
+echo
+
+\t' read -r SAMPLE SRC || [[ -n "$SAMPLE" ]]; do
+            EXTERNAL_PATHS[$SAMPLE]="$SRC"
+        done < "$MANIFEST"
+        echo "Source: external genomes ($MANIFEST)"
+    else
+        echo "Source: curated SAGs"
+    fi
 
     SOURCES=()
     DEST_NAMES=()
