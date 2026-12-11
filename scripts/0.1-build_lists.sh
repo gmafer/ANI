@@ -10,7 +10,7 @@ shopt -s nullglob
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 
-FINAL_BASE="/mnt/smart/scratch/emm2/02-PROCESSED_DATA/SAGs_curated/SAGs_FINAL_GENOMES"
+FINAL_BASE="/mnt/cold02/bio/massanalab2/02-PROCESSED_DATA/SAGs_curated/SAGs_FINAL_GENOMES"
 
 LIST_DIR="lists"
 

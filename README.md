@@ -52,7 +52,7 @@ Run the workflow from the project root unless stated otherwise.
 The preparation scripts use the following curated data tree:
 
 ```text
-/mnt/smart/scratch/emm2/02-PROCESSED_DATA/SAGs_curated/
+/mnt/cold02/bio/massanalab2/02-PROCESSED_DATA/SAGs_curated/
 ```
 
 The configured locations include:

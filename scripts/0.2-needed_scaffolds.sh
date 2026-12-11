@@ -10,7 +10,7 @@ shopt -s nullglob
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 
-CURATED="/mnt/smart/scratch/emm2/02-PROCESSED_DATA/SAGs_curated"
+CURATED="/mnt/cold02/bio/massanalab2/02-PROCESSED_DATA/SAGs_curated"
 
 FINAL_BASE="${CURATED}/SAGs_FINAL_GENOMES"
 SAG_BASE="${CURATED}/SAGs_INDIVIDUAL"
