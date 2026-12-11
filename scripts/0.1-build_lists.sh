@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 
-set -uo pipefail
+# Older Bash (including 4.2) treats empty arrays as unset with nounset.
+# Empty lists and source arrays are normal during interactive setup.
+set +u
+set -o pipefail
 shopt -s nullglob
 
 # ============================================================

@@ -19,6 +19,10 @@ ani_array_list() {
     local -a lists
     shopt -s nullglob
     lists=(lists/*_lists.txt)
+    if [[ ! ${lists[0]+x} ]]; then
+        echo "ERROR: no comparison lists found in lists/" >&2
+        return 1
+    fi
     local task_id="${SLURM_ARRAY_TASK_ID:-}"
     if [[ ! "$task_id" =~ ^[1-9][0-9]*$ ]] || (( task_id > ${#lists[@]} )); then
         echo "ERROR: invalid SLURM array task: $task_id" >&2
