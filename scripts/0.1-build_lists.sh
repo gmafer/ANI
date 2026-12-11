@@ -1,4 +1,3 @@
-
 #!/usr/bin/env bash
 
 set -uo pipefail
@@ -293,219 +292,7 @@ external_group() {
         if [[ "${SAMPLE,,}" == *.gz ]]; then SAMPLE="${SAMPLE%.*}"; fi
         SAMPLE="${SAMPLE%.*}"
         if [[ ! "$SAMPLE" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ || "$SAMPLE" == *"_to_"* ||
-              "$FILE" == *
-# ============================================================
-
-while true; do
-
-    echo
-    echo "============================================================"
-    echo "BUILD ANI COMPARISON LISTS"
-    echo "============================================================"
-    echo
-    echo "  1) Existing CoSAG"
-    echo "     From: ${FINAL_BASE}/ICMXXXX*"
-    echo "  2) Custom grouping of curated SAGs"
-    echo "     From: ${CURATED}/"
-    echo "  3) External genomes (import all FASTAs from a folder)"
-    echo "     Provide your own genome directory; curated SAGs are not required."
-    echo "  4) Finish and update SLURM arrays"
-    echo
-
-    read -r -p "Select [1/2/3/4]: " OPTION || break
-
-    case "$OPTION" in
-
-        1)
-            import_cosags
-            ;;
-
-        2)
-            custom_group
-            ;;
-
-        3)
-            external_group
-            ;;
-
-        4|q|Q|exit|"")
-            break
-            ;;
-
-        *)
-            echo "Invalid option."
-            ;;
-
-    esac
-
-done
-
-# ============================================================
-# FINAL REPORT
-# ============================================================
-
-FILES=("$LIST_DIR"/*_lists.txt)
-
-echo
-echo "============================================================"
-echo "COMPARISON LISTS"
-echo "============================================================"
-echo
-
-printf "%-55s %10s\n" "COMPARISON" "SAMPLES"
-printf '%s\n' "-------------------------------------------------------------------"
-
-for FILE in "${FILES[@]}"; do
-
-    N=$(awk 'NF && $1 !~ /^#/ {n++} END {print n+0}' "$FILE")
-
-    printf "%-55s %10s\n" \
-        "$(basename "$FILE")" "$N"
-
-done
-
-echo
-echo "Total comparisons: ${#FILES[@]}"
-
-update_arrays
-
-\t'* || "$FILE" == *
-# ============================================================
-
-while true; do
-
-    echo
-    echo "============================================================"
-    echo "BUILD ANI COMPARISON LISTS"
-    echo "============================================================"
-    echo
-    echo "  1) Existing CoSAG"
-    echo "  2) Custom grouping"
-    echo "  3) Finish and update SLURM arrays"
-    echo
-
-    read -r -p "Select [1/2/3]: " OPTION || break
-
-    case "$OPTION" in
-
-        1)
-            import_cosags
-            ;;
-
-        2)
-            custom_group
-            ;;
-
-        3|q|Q|exit|"")
-            break
-            ;;
-
-        *)
-            echo "Invalid option."
-            ;;
-
-    esac
-
-done
-
-# ============================================================
-# FINAL REPORT
-# ============================================================
-
-FILES=("$LIST_DIR"/*_lists.txt)
-
-echo
-echo "============================================================"
-echo "COMPARISON LISTS"
-echo "============================================================"
-echo
-
-printf "%-55s %10s\n" "COMPARISON" "SAMPLES"
-printf '%s\n' "-------------------------------------------------------------------"
-
-for FILE in "${FILES[@]}"; do
-
-    N=$(awk 'NF && $1 !~ /^#/ {n++} END {print n+0}' "$FILE")
-
-    printf "%-55s %10s\n" \
-        "$(basename "$FILE")" "$N"
-
-done
-
-echo
-echo "Total comparisons: ${#FILES[@]}"
-
-update_arrays
-
-\n'* || "$FILE" == *
-# ============================================================
-
-while true; do
-
-    echo
-    echo "============================================================"
-    echo "BUILD ANI COMPARISON LISTS"
-    echo "============================================================"
-    echo
-    echo "  1) Existing CoSAG"
-    echo "  2) Custom grouping"
-    echo "  3) Finish and update SLURM arrays"
-    echo
-
-    read -r -p "Select [1/2/3]: " OPTION || break
-
-    case "$OPTION" in
-
-        1)
-            import_cosags
-            ;;
-
-        2)
-            custom_group
-            ;;
-
-        3|q|Q|exit|"")
-            break
-            ;;
-
-        *)
-            echo "Invalid option."
-            ;;
-
-    esac
-
-done
-
-# ============================================================
-# FINAL REPORT
-# ============================================================
-
-FILES=("$LIST_DIR"/*_lists.txt)
-
-echo
-echo "============================================================"
-echo "COMPARISON LISTS"
-echo "============================================================"
-echo
-
-printf "%-55s %10s\n" "COMPARISON" "SAMPLES"
-printf '%s\n' "-------------------------------------------------------------------"
-
-for FILE in "${FILES[@]}"; do
-
-    N=$(awk 'NF && $1 !~ /^#/ {n++} END {print n+0}' "$FILE")
-
-    printf "%-55s %10s\n" \
-        "$(basename "$FILE")" "$N"
-
-done
-
-echo
-echo "Total comparisons: ${#FILES[@]}"
-
-update_arrays
-
-\r'* ]]; then
+              "$FILE" == *$'\t'* || "$FILE" == *$'\n'* || "$FILE" == *$'\r'* ]]; then
             echo "[INVALID SAMPLE NAME OR PATH] $FILE"
             echo "Rename the file or folder before importing."
             return 0
@@ -589,11 +376,15 @@ while true; do
     echo "============================================================"
     echo
     echo "  1) Existing CoSAG"
-    echo "  2) Custom grouping"
-    echo "  3) Finish and update SLURM arrays"
+    echo "     From: ${FINAL_BASE}/ICMXXXX*"
+    echo "  2) Custom grouping of curated SAGs"
+    echo "     From: ${CURATED}/"
+    echo "  3) External genomes (import all FASTAs from a folder)"
+    echo "     Provide your own genome directory; curated SAGs are not required."
+    echo "  4) Finish and update SLURM arrays"
     echo
 
-    read -r -p "Select [1/2/3]: " OPTION || break
+    read -r -p "Select [1/2/3/4]: " OPTION || break
 
     case "$OPTION" in
 
@@ -605,7 +396,11 @@ while true; do
             custom_group
             ;;
 
-        3|q|Q|exit|"")
+        3)
+            external_group
+            ;;
+
+        4|q|Q|exit|"")
             break
             ;;
 
